@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CompostON Field - Monitoreo de Composta</title>
+    <!-- Tailwind CSS para diseño responsivo y alto contraste -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter para máxima legibilidad en campo -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome para iconografía agrícola clara -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #E2E8F0; /* Fondo neutro exterior en pantallas grandes */
+            color: #0F172A;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Contenedor tipo teléfono móvil responsivo */
+        .app-shell {
+            max-width: 480px;
+            min-height: 100vh;
+            margin: 0 auto;
+            background-color: #F8FAFC;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        /* Ocultar barras de scroll innecesarias manteniendo funcionalidad */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Animación suave de transición de vistas */
+        .view-section {
+            animation: fadeIn 0.2s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+    <!-- Contenedor Principal de la App -->
+    <div class="app-shell">
+
+        <!-- BARRA SUPERIOR (HEADER) -->
+        <header class="bg-slate-900 text-white px-4 py-3.5 sticky top-0 z-30 shadow-md">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <button id="btn-back" onclick="navigateTo('patio')" class="hidden w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-white transition">
+                        <i class="fa-solid fa-arrow-left text-lg"></i>
+                    </button>
+                    <div>
+                        <div class="flex items-center space-x-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                            <h1 id="header-title" class="font-extrabold text-lg tracking-tight">Patio Norte</h1>
+                        </div>
+                        <p id="header-subtitle" class="text-xs text-slate-300 font-medium">4 chorizos activos en monitoreo</p>
+                    </div>
+                </div>
+
+                <!-- Controles Rápidos: Modo Offline Simulator + QR -->
+                <div class="flex items-center space-x-2">
+                    <!-- Interruptor simulador de red para probar flujo Offline-First -->
+                    <button id="btn-network-toggle" onclick="toggleNetworkStatus()" title="Simular pérdida de señal en campo"
+                        class="px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 bg-emerald-950 text-emerald-300 border border-emerald-700 transition">
+                        <i id="network-icon" class="fa-solid fa-wifi"></i>
+                        <span id="network-text">En línea</span>
+                    </button>
+
+                    <button onclick="openQrModal()" aria-label="Escanear QR de Chorizo"
+                        class="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow transition">
+                        <i class="fa-solid fa-qrcode text-lg"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- NOTIFICACIÓN TOAST (Reemplazo seguro de alert()) -->
+        <div id="toast-container" class="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 w-11/12 max-w-sm pointer-events-none transition-all duration-300 opacity-0 translate-y-[-10px]">
+            <div id="toast-box" class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border-l-4 border-emerald-500 flex items-center space-x-3">
+                <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+                <p id="toast-msg" class="text-sm font-semibold"></p>
+            </div>
+        </div>
+
+        <!-- CONTENIDO PRINCIPAL DINÁMICO -->
+        <main class="flex-1 overflow-y-auto pb-24 px-4 pt-4">
+
+            <!-- ========================================== -->
+            <!-- VISTA 1: PATIO / LISTA DE CHORIZOS ACTIVOS -->
+            <!-- ========================================== -->
+            <section id="view-patio" class="view-section space-y-4">
+                
+                <!-- Resumen Operativo Rápido -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <span class="text-xs font-semibold text-slate-500 block">En Termófila</span>
+                        <span class="text-xl font-extrabold text-emerald-700">2 Chorizos</span>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <span class="text-xs font-semibold text-slate-500 block">Alertas</span>
+                        <span class="text-xl font-extrabold text-rose-600" id="kpi-alertas">1 Crítica</span>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm cursor-pointer" onclick="navigateTo('sync')">
+                        <span class="text-xs font-semibold text-slate-500 block">Sin subir</span>
+                        <span class="text-xl font-extrabold text-amber-600" id="kpi-pendientes">0 reg.</span>
+                    </div>
+                </div>
+
+                <!-- Filtro rápido de estado -->
+                <div class="flex space-x-2 overflow-x-auto no-scrollbar py-1">
+                    <button onclick="filterPilas('todas')" class="filter-btn active px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm">Todos (4)</button>
+                    <button onclick="filterPilas('alerta')" class="filter-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300">Con Alerta (1)</button>
+                    <button onclick="filterPilas('termofila')" class="filter-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300">Fase Termófila</button>
+                </div>
+
+                <!-- Contenedor de Tarjetas de Chorizos (Renderizado por JS) -->
+                <div id="pilas-list" class="space-y-3.5"></div>
+
+                <!-- Botón para armar nuevo chorizo -->
+                <button onclick="openNewLoteModal()" class="w-full py-4 rounded-2xl border-2 border-dashed border-slate-300 text-slate-600 hover:border-emerald-600 hover:text-emerald-700 hover:bg-emerald-50/50 font-bold text-sm flex items-center justify-center space-x-2 transition">
+                    <i class="fa-solid fa-plus-circle text-lg"></i>
+                    <span>Registrar Nuevo Chorizo / Lote</span>
+                </button>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- VISTA 2: FICHA OPERATIVA DEL CHORIZO       -->
+            <!-- ========================================== -->
+            <section id="view-ficha" class="view-section hidden space-y-4">
+                
+                <!-- Banner de Alerta Dinámico (si aplica) -->
+                <div id="ficha-alerta-banner" class="hidden bg-rose-50 border-l-4 border-rose-600 p-3.5 rounded-xl flex items-start space-x-3 shadow-sm">
+                    <i class="fa-solid fa-triangle-exclamation text-rose-600 text-xl mt-0.5"></i>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-rose-900" id="ficha-alerta-titulo">Sobrecalentamiento Detectado</h3>
+                        <p class="text-xs text-rose-800 mt-0.5 font-medium" id="ficha-alerta-desc">Temperatura superior a 68°C. Se recomienda volteo inmediato.</p>
+                    </div>
+                </div>
+
+                <!-- Tarjeta Principal de Métricas del Chorizo -->
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-4">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span id="ficha-estado-badge" class="inline-block px-2.5 py-1 rounded-md text-xs font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-800">Activo</span>
+                            <h2 id="ficha-codigo" class="text-2xl font-extrabold text-slate-900 mt-1">CHR-2026-001</h2>
+                            <p id="ficha-receta" class="text-xs font-medium text-slate-500 mt-0.5">Estiércol bovino + Rastrojo maíz • C/N 28:1</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-xs font-semibold text-slate-500 block">Último Promedio</span>
+                            <span id="ficha-temp-actual" class="text-3xl font-black text-emerald-700">61.4°C</span>
+                        </div>
+                    </div>
+
+                    <!-- Progreso de Higienización (Requisito >= 55°C por 5 días) -->
+                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                        <div class="flex justify-between text-xs font-bold mb-1.5">
+                            <span class="text-slate-700"><i class="fa-solid fa-shield-virus text-emerald-600 mr-1"></i> Higienización (≥55°C)</span>
+                            <span id="ficha-dias-termofila" class="text-emerald-700">4 / 5 días cumplidos</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+                            <div id="ficha-barra-higienizacion" class="bg-emerald-600 h-3 rounded-full transition-all duration-500" style="width: 80%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Botones de Acción Principales (Táctiles grandes para campo) -->
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <button onclick="navigateTo('lectura')" class="py-4 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-sm shadow-md flex flex-col items-center justify-center space-y-1 transition">
+                            <i class="fa-solid fa-temperature-three-quarters text-xl"></i>
+                            <span>+ Nueva Lectura</span>
+                        </button>
+                        <button onclick="navigateTo('evento')" class="py-4 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-extrabold text-sm shadow-md flex flex-col items-center justify-center space-y-1 transition">
+                            <i class="fa-solid fa-tractor text-xl text-amber-400"></i>
+                            <span>+ Registrar Evento</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Curva Térmica Simplificada (SVG Responsivo) -->
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-sm font-extrabold text-slate-800">Curva Térmica (Últimas lecturas)</h3>
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Franja óptima 55-65°C</span>
+                    </div>
+                    <div id="chart-container" class="w-full h-36 bg-slate-50 rounded-xl border border-slate-200 p-2 relative overflow-hidden">
+                        <!-- Gráfica SVG inyectada por JS -->
+                    </div>
+                </div>
+
+                <!-- Bitácora Cronológica -->
+                <div class="space-y-2.5">
+                    <h3 class="text-sm font-extrabold text-slate-800 px-1">Historial de Bitácora</h3>
+                    <div id="ficha-historial" class="space-y-2.5"></div>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- VISTA 3A: CAPTURA RÁPIDA DE LECTURA        -->
+            <!-- ========================================== -->
+            <section id="view-lectura" class="view-section hidden space-y-4">
+                <form id="form-lectura" onsubmit="guardarLectura(event)" class="space-y-4">
+                    
+                    <!-- Bloque 1: 3 Puntos de Temperatura -->
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                        <div class="flex justify-between items-center">
+                            <label class="text-sm font-extrabold text-slate-800">
+                                <i class="fa-solid fa-temperature-high text-rose-600 mr-1.5"></i>Temperatura en 3 Puntos (°C)
+                            </label>
+                            <span class="text-xs font-semibold text-slate-500">Profundidad 50 cm</span>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1 text-center">Cabeza (Inicio)</label>
+                                <input type="number" step="0.1" min="-10" max="110" id="inp-t1" required placeholder="60.5" oninput="calcularPromedioTemp()"
+                                    class="w-full h-14 text-center text-xl font-extrabold rounded-xl border-2 border-slate-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 outline-none bg-slate-50">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1 text-center">Centro</label>
+                                <input type="number" step="0.1" min="-10" max="110" id="inp-t2" required placeholder="62.0" oninput="calcularPromedioTemp()"
+                                    class="w-full h-14 text-center text-xl font-extrabold rounded-xl border-2 border-slate-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 outline-none bg-slate-50">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1 text-center">Cola (Final)</label>
+                                <input type="number" step="0.1" min="-10" max="110" id="inp-t3" required placeholder="59.5" oninput="calcularPromedioTemp()"
+                                    class="w-full h-14 text-center text-xl font-extrabold rounded-xl border-2 border-slate-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 outline-none bg-slate-50">
+                            </div>
+                        </div>
+
+                        <!-- Cálculo de Promedio en Tiempo Real -->
+                        <div id="box-temp-promedio" class="p-3 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between transition-colors">
+                            <span class="text-xs font-bold text-slate-700">Promedio Calculado:</span>
+                            <div class="flex items-center space-x-2">
+                                <span id="lbl-temp-estado" class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">Sin datos</span>
+                                <span id="lbl-temp-promedio" class="text-2xl font-black text-slate-900">--.- °C</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bloque 2: Humedad (Prueba de Puño con un toque) -->
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
+                        <label class="text-sm font-extrabold text-slate-800 block">
+                            <i class="fa-solid fa-droplet text-sky-600 mr-1.5"></i>Humedad (Prueba de Puño)
+                        </label>
+                        <input type="hidden" id="inp-humedad" value="55">
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" onclick="selectHumedad(35, this)" class="hum-btn p-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-center transition">
+                                <span class="block text-sm font-extrabold text-slate-800">Seca</span>
+                                <span class="block text-[11px] font-semibold text-slate-500">&lt; 40% (Polvo)</span>
+                            </button>
+                            <button type="button" onclick="selectHumedad(55, this)" class="hum-btn p-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-center transition">
+                                <span class="block text-sm font-extrabold text-emerald-900">Óptima</span>
+                                <span class="block text-[11px] font-semibold text-emerald-700">50-60% (Esponja)</span>
+                            </button>
+                            <button type="button" onclick="selectHumedad(75, this)" class="hum-btn p-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-center transition">
+                                <span class="block text-sm font-extrabold text-slate-800">Exceso</span>
+                                <span class="block text-[11px] font-semibold text-slate-500">&gt; 70% (Gotea)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Bloque 3: Olor Observado -->
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
+                        <label class="text-sm font-extrabold text-slate-800 block">
+                            <i class="fa-solid fa-wind text-teal-600 mr-1.5"></i>Olor Observado
+                        </label>
+                        <input type="hidden" id="inp-olor" value="tierra_humeda">
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="selectOlor('tierra_humeda', this)" class="olor-btn py-3 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-left flex items-center space-x-2.5">
+                                <i class="fa-solid fa-seedling text-emerald-700"></i>
+                                <span class="text-xs font-extrabold text-emerald-950">Tierra húmeda</span>
+                            </button>
+                            <button type="button" onclick="selectOlor('amoniaco', this)" class="olor-btn py-3 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-left flex items-center space-x-2.5">
+                                <i class="fa-solid fa-flask text-amber-600"></i>
+                                <span class="text-xs font-extrabold text-slate-800">Amoníaco (N alto)</span>
+                            </button>
+                            <button type="button" onclick="selectOlor('acido_podrido', this)" class="olor-btn py-3 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-left flex items-center space-x-2.5">
+                                <i class="fa-solid fa-biohazard text-rose-600"></i>
+                                <span class="text-xs font-extrabold text-slate-800">Ácido / Podrido</span>
+                            </button>
+                            <button type="button" onclick="selectOlor('sin_olor', this)" class="olor-btn py-3 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-left flex items-center space-x-2.5">
+                                <i class="fa-solid fa-check text-slate-500"></i>
+                                <span class="text-xs font-extrabold text-slate-800">Sin olor fuerte</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Bloque 4: pH Opcional -->
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <label for="inp-ph" class="text-sm font-extrabold text-slate-800 block">Nivel de pH (Opcional)</label>
+                            <span class="text-xs text-slate-500 font-medium">Rango ideal: 6.5 a 8.0</span>
+                        </div>
+                        <input type="number" step="0.1" min="0" max="14" id="inp-ph" placeholder="7.2"
+                            class="w-24 h-12 text-center text-lg font-extrabold rounded-xl border-2 border-slate-300 focus:border-emerald-600 outline-none bg-slate-50">
+                    </div>
+
+                    <!-- Botón de Guardado Offline-First -->
+                    <button type="submit" class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-base shadow-lg flex items-center justify-center space-x-2 transition">
+                        <i class="fa-solid fa-floppy-disk text-lg"></i>
+                        <span>Guardar Lectura en Bitácora</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- VISTA 3B: REGISTRO DE EVENTO OPERATIVO     -->
+            <!-- ========================================== -->
+            <section id="view-evento" class="view-section hidden space-y-4">
+                <form id="form-evento" onsubmit="guardarEvento(event)" class="space-y-4">
+                    
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                        <label class="text-sm font-extrabold text-slate-800 block">Selecciona la Labor Realizada</label>
+                        <input type="hidden" id="inp-tipo-evento" value="volteo">
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <button type="button" onclick="selectEvento('volteo', this)" class="ev-btn p-4 rounded-xl border-2 border-slate-900 bg-slate-900 text-white flex flex-col items-center justify-center space-y-2 transition">
+                                <i class="fa-solid fa-arrows-rotate text-2xl text-amber-400"></i>
+                                <span class="text-xs font-extrabold">Volteo / Aireación</span>
+                            </button>
+                            <button type="button" onclick="selectEvento('riego', this)" class="ev-btn p-4 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-800 flex flex-col items-center justify-center space-y-2 transition">
+                                <i class="fa-solid fa-faucet-drip text-2xl text-sky-600"></i>
+                                <span class="text-xs font-extrabold">Riego / Humectación</span>
+                            </button>
+                            <button type="button" onclick="selectEvento('aplicacion_inoculante', this)" class="ev-btn p-4 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-800 flex flex-col items-center justify-center space-y-2 transition">
+                                <i class="fa-solid fa-vial text-2xl text-purple-600"></i>
+                                <span class="text-xs font-extrabold">Inoculante / Bio</span>
+                            </button>
+                            <button type="button" onclick="selectEvento('cribado', this)" class="ev-btn p-4 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-800 flex flex-col items-center justify-center space-y-2 transition">
+                                <i class="fa-solid fa-filter text-2xl text-emerald-600"></i>
+                                <span class="text-xs font-extrabold">Cribado / Cosecha</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Campo condicional para Riego -->
+                    <div id="box-agua-litros" class="hidden bg-sky-50 p-4 rounded-2xl border border-sky-200 space-y-2">
+                        <label for="inp-agua" class="text-sm font-extrabold text-sky-950 block">Litros de Agua Aplicados</label>
+                        <input type="number" step="10" min="0" id="inp-agua" placeholder="Ej. 250"
+                            class="w-full h-12 px-4 text-lg font-extrabold rounded-xl border-2 border-sky-300 bg-white outline-none focus:border-sky-600">
+                    </div>
+
+                    <!-- Notas de campo con chips rápidos -->
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                        <label for="inp-notas-evento" class="text-sm font-extrabold text-slate-800 block">Notas de Campo</label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="appendNota('Volteo completo con tractor.')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">+ Volteo tractor</button>
+                            <button type="button" onclick="appendNota('Se agregó rastrojo seco por exceso de humedad.')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">+ Agregó material seco</button>
+                            <button type="button" onclick="appendNota('Olor a tierra fértil, sin lixiviados.')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">+ Sin lixiviados</button>
+                        </div>
+                        <textarea id="inp-notas-evento" rows="3" placeholder="Escribe observaciones adicionales..."
+                            class="w-full p-3 text-sm font-medium rounded-xl border-2 border-slate-300 focus:border-slate-900 outline-none bg-slate-50"></textarea>
+                    </div>
+
+                    <button type="submit" class="w-full py-4 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-98 text-white font-extrabold text-base shadow-lg flex items-center justify-center space-x-2 transition">
+                        <i class="fa-solid fa-check-circle text-amber-400 text-lg"></i>
+                        <span>Registrar Evento Operativo</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- VISTA 4: COLA DE SINCRONIZACIÓN OFFLINE    -->
+            <!-- ========================================== -->
+            <section id="view-sync" class="view-section hidden space-y-4">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-base font-extrabold text-slate-900">Almacenamiento Local (SQLite/IDB)</h2>
+                            <p class="text-xs text-slate-500 font-medium">Registros capturados en campo listos para PostgreSQL</p>
+                        </div>
+                        <span id="sync-badge-count" class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800">0 pendientes</span>
+                    </div>
+
+                    <button id="btn-sync-now" onclick="sincronizarAhora()" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow flex items-center justify-center space-x-2 transition">
+                        <i class="fa-solid fa-cloud-arrow-up text-lg"></i>
+                        <span>Sincronizar con Servidor Ahora</span>
+                    </button>
+                </div>
+
+                <!-- Lista de registros en cola -->
+                <div id="sync-queue-list" class="space-y-2.5"></div>
+            </section>
+
+        </main>
+
+        <!-- BARRA DE NAVEGACIÓN INFERIOR (BOTTOM NAV) -->
+        <nav class="bg-white border-t border-slate-200 px-6 py-2.5 fixed bottom-0 w-full max-w-[480px] z-30 flex justify-around items-center shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+            <button onclick="navigateTo('patio')" id="nav-patio" class="nav-tab flex flex-col items-center space-y-1 text-emerald-700 font-extrabold">
+                <i class="fa-solid fa-layer-group text-xl"></i>
+                <span class="text-[11px]">Chorizos</span>
+            </button>
+            <button onclick="openQrModal()" class="flex flex-col items-center justify-center -mt-7 w-14 h-14 rounded-2xl bg-slate-900 text-white shadow-lg border-4 border-slate-50 active:scale-95 transition">
+                <i class="fa-solid fa-qrcode text-xl text-emerald-400"></i>
+            </button>
+            <button onclick="navigateTo('sync')" id="nav-sync" class="nav-tab relative flex flex-col items-center space-y-1 text-slate-500 font-bold">
+                <i class="fa-solid fa-rotate text-xl"></i>
+                <span class="text-[11px]">Sincronizar</span>
+                <span id="nav-sync-dot" class="hidden absolute top-0 right-2 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white"></span>
+            </button>
+        </nav>
+
+        <!-- MODAL SIMULADOR DE ESCÁNER QR -->
+        <div id="modal-qr" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-base font-extrabold text-slate-900">Escanear Etiqueta QR de Chorizo</h3>
+                    <button onclick="closeQrModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="aspect-square bg-slate-900 rounded-2xl relative overflow-hidden flex flex-col items-center justify-center text-white p-6 text-center">
+                    <div class="w-48 h-48 border-2 border-emerald-400 rounded-2xl relative flex items-center justify-center">
+                        <div class="w-full h-0.5 bg-emerald-400 animate-pulse"></div>
+                    </div>
+                    <p class="text-xs text-slate-300 mt-4 font-medium">Apunta la cámara al letrero QR ubicado en la cabeza del chorizo</p>
+                </div>
+                <div class="space-y-2">
+                    <p class="text-xs font-bold text-slate-500 text-center">Simular lectura directa de etiqueta:</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="simularEscaneoQr('CHR-2026-001')" class="py-2.5 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-extrabold">QR: CHR-2026-001</button>
+                        <button onclick="simularEscaneoQr('CHR-2026-002')" class="py-2.5 px-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-extrabold">QR: CHR-2026-002</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL NUEVO CHORIZO / LOTE -->
+        <div id="modal-new-lote" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-base font-extrabold text-slate-900">Armar Nuevo Chorizo</h3>
+                    <button onclick="closeNewLoteModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <form onsubmit="crearNuevaPila(event)" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Código de Chorizo / Lote</label>
+                        <input type="text" id="new-lote-codigo" required value="CHR-2026-005" class="w-full h-11 px-3 rounded-xl border border-slate-300 font-bold text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Mezcla Base (Material Verde + Café)</label>
+                        <input type="text" id="new-lote-receta" required placeholder="Ej. Gallinaza + Bagazo de agave" class="w-full h-11 px-3 rounded-xl border border-slate-300 font-medium text-sm">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Peso Inicial (kg)</label>
+                            <input type="number" id="new-lote-peso" required value="3500" class="w-full h-11 px-3 rounded-xl border border-slate-300 font-bold text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Relación C/N Est.</label>
+                            <input type="number" id="new-lote-cn" required value="29" class="w-full h-11 px-3 rounded-xl border border-slate-300 font-bold text-sm">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full py-3.5 rounded-xl bg-emerald-600 text-white font-extrabold text-sm shadow-md mt-2">
+                        Crear Chorizo e Iniciar Monitoreo
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- LÓGICA DE ESTADO LOCAL, OFFLINE-FIRST Y RENDERIZADO -->
+    <script>
+        // Estado inicial simulando datos alineados al esquema PostgreSQL
+        let state = {
+            online: true,
+            currentView: 'patio',
+            selectedPilaId: null,
+            filter: 'todas',
+            pilas: [
+                {
+                    id: 'uuid-1',
+                    codigo_lote: 'CHR-2026-001',
+                    receta: 'Estiércol bovino + Rastrojo maíz',
+                    relacion_cn: 28,
+                    estado: 'activo',
+                    dias_activos: 12,
+                    dias_termofila: 4,
+                    ultimo_volteo_dias: 3,
+                    temp_actual: 61.4,
+                    humedad_actual: 55,
+                    alerta: null,
+                    historial: [
+                        { tipo: 'lectura', fecha: 'Hoy, 08:15', detalle: 'Prom: 61.4°C (60.5 / 62.2 / 61.5) • Hum: Óptima', icono: 'fa-temperature-three-quarters', color: 'text-emerald-600' },
+                        { tipo: 'evento', fecha: 'Hace 3 días', detalle: 'Volteo mecánico completo del chorizo', icono: 'fa-arrows-rotate', color: 'text-amber-600' },
+                        { tipo: 'lectura', fecha: 'Hace 4 días', detalle: 'Prom: 58.0°C • Olor: Tierra húmeda', icono: 'fa-temperature-three-quarters', color: 'text-emerald-600' }
+                    ],
+                    curva_temp: [42, 51, 57, 60, 62.5, 61.4]
+                },
+                {
+                    id: 'uuid-2',
+                    codigo_lote: 'CHR-2026-002',
+                    receta: 'Residuos mercado + Hojarasca seca',
+                    relacion_cn: 26,
+                    estado: 'activo',
+                    dias_activos: 9,
+                    dias_termofila: 5,
+                    ultimo_volteo_dias: 6,
+                    temp_actual: 69.2,
+                    humedad_actual: 45,
+                    alerta: {
+                        titulo: 'Sobrecalentamiento Crítico (69.2°C)',
+                        desc: 'Supera umbral de 68°C. Riesgo de muerte microbiana. Voltear chorizo de inmediato.'
+                    },
+                    historial: [
+                        { tipo: 'lectura', fecha: 'Hoy, 07:50', detalle: 'Prom: 69.2°C (68.5 / 70.1 / 69.0) • Alerta disparada', icono: 'fa-triangle-exclamation', color: 'text-rose-600' },
+                        { tipo: 'lectura', fecha: 'Ayer, 08:10', detalle: 'Prom: 64.5°C • Hum: Óptima', icono: 'fa-temperature-three-quarters', color: 'text-emerald-600' }
+                    ],
+                    curva_temp: [45, 56, 62, 65, 64.5, 69.2]
+                },
+                {
+                    id: 'uuid-3',
+                    codigo_lote: 'CHR-2026-003',
+                    receta: 'Bagazo de café + Gallinaza + Aserrín',
+                    relacion_cn: 30,
+                    estado: 'activo',
+                    dias_activos: 4,
+                    dias_termofila: 1,
+                    ultimo_volteo_dias: 4,
+                    temp_actual: 55.8,
+                    humedad_actual: 58,
+                    alerta: null,
+                    historial: [
+                        { tipo: 'lectura', fecha: 'Ayer, 16:00', detalle: 'Prom: 55.8°C • Inicia fase termófila', icono: 'fa-temperature-three-quarters', color: 'text-emerald-600' }
+                    ],
+                    curva_temp: [34, 43, 49, 55.8]
+                },
+                {
+                    id: 'uuid-4',
+                    codigo_lote: 'CHR-2026-004',
+                    receta: 'Poda de jardín + Estiércol ovino',
+                    relacion_cn: 29,
+                    estado: 'maduracion',
+                    dias_activos: 38,
+                    dias_termofila: 7,
+                    ultimo_volteo_dias: 10,
+                    temp_actual: 36.5,
+                    humedad_actual: 50,
+                    alerta: null,
+                    historial: [
+                        { tipo: 'evento', fecha: 'Hace 10 días', detalle: 'Paso a etapa de maduración mesófila', icono: 'fa-seedling', color: 'text-teal-600' }
+                    ],
+                    curva_temp: [63, 58, 49, 43, 39, 36.5]
+                }
+            ],
+            syncQueue: [] // Almacena los UUIDs pendientes cuando se trabaja sin red
+        };
+
+        // Cargar estado persistente de localStorage si existe
+        function initApp() {
+            const savedQueue = localStorage.getItem('compost_sync_queue');
+            if (savedQueue) {
+                state.syncQueue = JSON.parse(savedQueue);
+            }
+            renderPatio();
+            updateSyncIndicators();
+        }
+
+        // Navegación entre vistas
+        function navigateTo(view, pilaId = null) {
+            if (pilaId) state.selectedPilaId = pilaId;
+            state.currentView = view;
+
+            // Ocultar todas las vistas
+            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+
+            // Configurar barra superior según vista
+            const btnBack = document.getElementById('btn-back');
+            const title = document.getElementById('header-title');
+            const subtitle = document.getElementById('header-subtitle');
+
+            if (view === 'patio') {
+                btnBack.classList.add('hidden');
+                title.textContent = 'Patio Norte';
+                subtitle.textContent = `${state.pilas.length} chorizos en monitoreo`;
+                renderPatio();
+            } else if (view === 'ficha') {
+                btnBack.classList.remove('hidden');
+                btnBack.onclick = () => navigateTo('patio');
+                const pila = getSelectedPila();
+                title.textContent = pila.codigo_lote;
+                subtitle.textContent = `Edad: ${pila.dias_activos} días • Último volteo hace ${pila.ultimo_volteo_dias}d`;
+                renderFicha();
+            } else if (view === 'lectura') {
+                btnBack.classList.remove('hidden');
+                btnBack.onclick = () => navigateTo('ficha');
+                const pila = getSelectedPila();
+                title.textContent = 'Capturar Lectura';
+                subtitle.textContent = `Lote: ${pila.codigo_lote}`;
+                resetFormLectura();
+            } else if (view === 'evento') {
+                btnBack.classList.remove('hidden');
+                btnBack.onclick = () => navigateTo('ficha');
+                const pila = getSelectedPila();
+                title.textContent = 'Registrar Evento';
+                subtitle.textContent = `Lote: ${pila.codigo_lote}`;
+            } else if (view === 'sync') {
+                btnBack.classList.remove('hidden');
+                btnBack.onclick = () => navigateTo('patio');
+                title.textContent = 'Sincronización';
+                subtitle.textContent = 'Cola local Offline-First';
+                renderSyncQueue();
+            }
+
+            // Actualizar estado activo en navegación inferior
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                tab.classList.remove('text-emerald-700', 'font-extrabold');
+                tab.classList.add('text-slate-500', 'font-bold');
+            });
+            const activeTab = document.getElementById(`nav-${view === 'sync' ? 'sync' : 'patio'}`);
+            if (activeTab) {
+                activeTab.classList.remove('text-slate-500', 'font-bold');
+                activeTab.classList.add('text-emerald-700', 'font-extrabold');
+            }
+        }
+
+        function getSelectedPila() {
+            return state.pilas.find(p => p.id === state.selectedPilaId);
+        }
+
+        // Renderizar tarjetas del Patio
+        function renderPatio() {
+            const container = document.getElementById('pilas-list');
+            container.innerHTML = '';
+
+            let filtered = state.pilas;
+            if (state.filter === 'alerta') filtered = state.pilas.filter(p => p.alerta !== null);
+            if (state.filter === 'termofila') filtered = state.pilas.filter(p => p.temp_actual >= 55 && p.temp_actual < 68);
+
+            filtered.forEach(pila => {
+                // Código de color según temperatura
+                let tempColor = 'text-sky-700 bg-sky-50 border-sky-200';
+                if (pila.temp_actual >= 68) tempColor = 'text-rose-700 bg-rose-50 border-rose-300';
+                else if (pila.temp_actual >= 55) tempColor = 'text-emerald-700 bg-emerald-50 border-emerald-200';
+
+                const progresoPct = Math.min(100, Math.round((pila.dias_termofila / 5) * 100));
+
+                const card = document.createElement('div');
+                card.onclick = () => navigateTo('ficha', pila.id);
+                card.className = `bg-white rounded-2xl p-4 border ${pila.alerta ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200'} shadow-sm active:scale-[0.99] transition cursor-pointer space-y-3`;
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <span class="text-base font-extrabold text-slate-900">${pila.codigo_lote}</span>
+                                ${pila.alerta ? '<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-600 text-white uppercase">Alerta</span>' : ''}
+                            </div>
+                            <p class="text-xs font-medium text-slate-500 mt-0.5">${pila.receta}</p>
+                        </div>
+                        <div class="px-3 py-1.5 rounded-xl border ${tempColor} text-right">
+                            <span class="text-lg font-black block leading-none">${pila.temp_actual}°C</span>
+                            <span class="text-[10px] font-bold uppercase opacity-80">Promedio</span>
+                        </div>
+                    </div>
+
+                    <!-- Barra de higienización -->
+                    <div>
+                        <div class="flex justify-between text-[11px] font-bold text-slate-600 mb-1">
+                            <span>Higienización (≥55°C)</span>
+                            <span>${pila.dias_termofila}/5 días</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                            <div class="bg-emerald-600 h-2 rounded-full" style="width: ${progresoPct}%"></div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-center pt-1 border-t border-slate-100 text-xs font-semibold text-slate-500">
+                        <span><i class="fa-regular fa-calendar mr-1"></i>Día ${pila.dias_activos}</span>
+                        <span><i class="fa-solid fa-arrows-rotate mr-1"></i>Volteo hace ${pila.ultimo_volteo_dias}d</span>
+                        <span class="text-emerald-700 font-bold">Abrir ficha <i class="fa-solid fa-chevron-right text-[10px] ml-0.5"></i></span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+
+            // Actualizar KPIs superiores
+            const totalAlertas = state.pilas.filter(p => p.alerta !== null).length;
+            document.getElementById('kpi-alertas').textContent = totalAlertas > 0 ? `${totalAlertas} Crítica` : '0 Alertas';
+            document.getElementById('kpi-alertas').className = `text-xl font-extrabold ${totalAlertas > 0 ? 'text-rose-600' : 'text-emerald-700'}`;
+        }
+
+        function filterPilas(tipo) {
+            state.filter = tipo;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-900', 'text-white');
+                btn.classList.add('bg-white', 'text-slate-700', 'border', 'border-slate-300');
+            });
+            event.target.classList.remove('bg-white', 'text-slate-700', 'border', 'border-slate-300');
+            event.target.classList.add('bg-slate-900', 'text-white');
+            renderPatio();
+        }
+
+        // Renderizar Ficha Detallada de Pila
+        function renderFicha() {
+            const pila = getSelectedPila();
+            
+            // Banner de alerta
+            const banner = document.getElementById('ficha-alerta-banner');
+            if (pila.alerta) {
+                banner.classList.remove('hidden');
+                document.getElementById('ficha-alerta-titulo').textContent = pila.alerta.titulo;
+                document.getElementById('ficha-alerta-desc').textContent = pila.alerta.desc;
+            } else {
+                banner.classList.add('hidden');
+            }
+
+            document.getElementById('ficha-codigo').textContent = pila.codigo_lote;
+            document.getElementById('ficha-receta').textContent = `${pila.receta} • C/N ${pila.relacion_cn}:1`;
+            document.getElementById('ficha-temp-actual').textContent = `${pila.temp_actual}°C`;
+            document.getElementById('ficha-temp-actual').className = `text-3xl font-black ${pila.temp_actual >= 68 ? 'text-rose-600' : 'text-emerald-700'}`;
+            
+            document.getElementById('ficha-dias-termofila').textContent = `${pila.dias_termofila} / 5 días cumplidos`;
+            const pct = Math.min(100, Math.round((pila.dias_termofila / 5) * 100));
+            document.getElementById('ficha-barra-higienizacion').style.width = `${pct}%`;
+
+            renderMiniChart(pila.curva_temp);
+
+            // Historial
+            const histContainer = document.getElementById('ficha-historial');
+            histContainer.innerHTML = '';
+            pila.historial.forEach(item => {
+                histContainer.innerHTML += `
+                    <div class="bg-white p-3.5 rounded-xl border border-slate-200 flex items-start space-x-3">
+                        <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 mt-0.5">
+                            <i class="fa-solid ${item.icono} ${item.color}"></i>
+                        </div>
+                        <div class="flex-1">
+                            <div class="flex justify-between items-center">
+                                <span class="text-xs font-extrabold uppercase text-slate-700">${item.tipo === 'lectura' ? 'Monitoreo' : 'Evento'}</span>
+                                <span class="text-[11px] font-semibold text-slate-400">${item.fecha}</span>
+                            </div>
+                            <p class="text-xs font-semibold text-slate-800 mt-0.5">${item.detalle}</p>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // Dibujar gráfica SVG con franja termófila (55°C - 65°C)
+        function renderMiniChart(data) {
+            const container = document.getElementById('chart-container');
+            const width = 360;
+            const height = 110;
+            const maxVal = 80;
+            const minVal = 20;
+
+            // Coordenadas Y para la franja 55°C a 65°C
+            const y65 = height - ((65 - minVal) / (maxVal - minVal)) * height;
+            const y55 = height - ((55 - minVal) / (maxVal - minVal)) * height;
+            const bandHeight = y55 - y65;
+
+            const points = data.map((val, idx) => {
+                const x = (idx / Math.max(1, data.length - 1)) * (width - 30) + 15;
+                const clamped = Math.max(minVal, Math.min(maxVal, val));
+                const y = height - ((clamped - minVal) / (maxVal - minVal)) * height;
+                return `${x},${y}`;
+            }).join(' ');
+
+            const circles = data.map((val, idx) => {
+                const x = (idx / Math.max(1, data.length - 1)) * (width - 30) + 15;
+                const clamped = Math.max(minVal, Math.min(maxVal, val));
+                const y = height - ((clamped - minVal) / (maxVal - minVal)) * height;
+                const fill = val >= 68 ? '#E11D48' : (val >= 55 ? '#059669' : '#0284C7');
+                return `<circle cx="${x}" cy="${y}" r="4.5" fill="${fill}" stroke="#ffffff" stroke-width="1.5" />`;
+            }).join('');
+
+            container.innerHTML = `
+                <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible">
+                    <!-- Franja óptima termófila -->
+                    <rect x="0" y="${y65}" width="${width}" height="${bandHeight}" fill="#D1FAE5" opacity="0.7" />
+                    <line x1="0" y1="${y65}" x2="${width}" y2="${y65}" stroke="#10B981" stroke-dasharray="3,3" stroke-width="1" />
+                    <line x1="0" y1="${y55}" x2="${width}" y2="${y55}" stroke="#10B981" stroke-dasharray="3,3" stroke-width="1" />
+                    <!-- Línea de evolución -->
+                    <polyline fill="none" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${points}" />
+                    ${circles}
+                </svg>
+            `;
+        }
+
+        // Lógica de Captura de Lectura
+        function calcularPromedioTemp() {
+            const t1 = parseFloat(document.getElementById('inp-t1').value);
+            const t2 = parseFloat(document.getElementById('inp-t2').value);
+            const t3 = parseFloat(document.getElementById('inp-t3').value);
+
+            const box = document.getElementById('box-temp-promedio');
+            const lblProm = document.getElementById('lbl-temp-promedio');
+            const lblEst = document.getElementById('lbl-temp-estado');
+
+            if (!isNaN(t1) && !isNaN(t2) && !isNaN(t3)) {
+                const prom = ((t1 + t2 + t3) / 3).toFixed(1);
+                lblProm.textContent = `${prom} °C`;
+
+                if (prom >= 68) {
+                    box.className = 'p-3 rounded-xl bg-rose-100 border border-rose-300 flex items-center justify-between';
+                    lblEst.className = 'text-xs font-extrabold px-2 py-0.5 rounded bg-rose-600 text-white';
+                    lblEst.textContent = 'Crítica (>68°C)';
+                } else if (prom >= 55) {
+                    box.className = 'p-3 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-between';
+                    lblEst.className = 'text-xs font-extrabold px-2 py-0.5 rounded bg-emerald-700 text-white';
+                    lblEst.textContent = 'Fase Termófila';
+                } else {
+                    box.className = 'p-3 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-between';
+                    lblEst.className = 'text-xs font-extrabold px-2 py-0.5 rounded bg-sky-700 text-white';
+                    lblEst.textContent = 'Mesófila (<55°C)';
+                }
+            } else {
+                lblProm.textContent = '--.- °C';
+                lblEst.textContent = 'Faltan puntos';
+            }
+        }
+
+        function selectHumedad(valor, btn) {
+            document.getElementById('inp-humedad').value = valor;
+            document.querySelectorAll('.hum-btn').forEach(b => {
+                b.className = 'hum-btn p-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-center transition';
+            });
+            btn.className = 'hum-btn p-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-center transition';
+        }
+
+        function selectOlor(valor, btn) {
+            document.getElementById('inp-olor').value = valor;
+            document.querySelectorAll('.olor-btn').forEach(b => {
+                b.className = 'olor-btn py-3 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-left flex items-center space-x-2.5';
+            });
+            btn.className = 'olor-btn py-3 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-left flex items-center space-x-2.5';
+        }
+
+        function resetFormLectura() {
+            document.getElementById('form-lectura').reset();
+            document.getElementById('lbl-temp-promedio').textContent = '--.- °C';
+            document.getElementById('lbl-temp-estado').textContent = 'Sin datos';
+            document.getElementById('box-temp-promedio').className = 'p-3 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between';
+        }
+
+        function guardarLectura(e) {
+            e.preventDefault();
+            const pila = getSelectedPila();
+            const t1 = parseFloat(document.getElementById('inp-t1').value);
+            const t2 = parseFloat(document.getElementById('inp-t2').value);
+            const t3 = parseFloat(document.getElementById('inp-t3').value);
+            const prom = parseFloat(((t1 + t2 + t3) / 3).toFixed(1));
+            const hum = document.getElementById('inp-humedad').value;
+            const olor = document.getElementById('inp-olor').value;
+
+            // Actualizar estado de la pila (replicando lógica del Trigger SQL)
+            pila.temp_actual = prom;
+            pila.curva_temp.push(prom);
+            if (pila.curva_temp.length > 8) pila.curva_temp.shift();
+
+            if (prom >= 68.0) {
+                pila.alerta = {
+                    titulo: `Sobrecalentamiento Crítico (${prom}°C)`,
+                    desc: 'Temperatura promedio supera 68°C. Se requiere volteo inmediato para disipar calor.'
+                };
+            } else {
+                pila.alerta = null;
+                if (prom >= 55.0) {
+                    pila.dias_termofila += 1;
+                }
+            }
+
+            const registro = {
+                uuid: crypto.randomUUID ? crypto.randomUUID() : 'uuid-' + Date.now(),
+                tabla: 'lecturas_monitoreo',
+                lote: pila.codigo_lote,
+                fecha_hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                resumen: `Temp prom: ${prom}°C (${t1}/${t2}/${t3}) • Hum: ${hum}%`
+            };
+
+            pila.historial.unshift({
+                tipo: 'lectura',
+                fecha: `Hoy, ${registro.fecha_hora}`,
+                detalle: `Prom: ${prom}°C (${t1} / ${t2} / ${t3}) • Hum: ${hum}% • Olor: ${olor}`,
+                icono: prom >= 68 ? 'fa-triangle-exclamation' : 'fa-temperature-three-quarters',
+                color: prom >= 68 ? 'text-rose-600' : 'text-emerald-600'
+            });
+
+            procesarGuardadoOfflineFirst(registro);
+            navigateTo('ficha');
+        }
+
+        // Lógica de Registro de Eventos
+        function selectEvento(tipo, btn) {
+            document.getElementById('inp-tipo-evento').value = tipo;
+            document.querySelectorAll('.ev-btn').forEach(b => {
+                b.className = 'ev-btn p-4 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-800 flex flex-col items-center justify-center space-y-2 transition';
+            });
+            btn.className = 'ev-btn p-4 rounded-xl border-2 border-slate-900 bg-slate-900 text-white flex flex-col items-center justify-center space-y-2 transition';
+
+            const boxAgua = document.getElementById('box-agua-litros');
+            if (tipo === 'riego') boxAgua.classList.remove('hidden');
+            else boxAgua.classList.add('hidden');
+        }
+
+        function appendNota(texto) {
+            const area = document.getElementById('inp-notas-evento');
+            area.value = area.value ? `${area.value} ${texto}` : texto;
+        }
+
+        function guardarEvento(e) {
+            e.preventDefault();
+            const pila = getSelectedPila();
+            const tipo = document.getElementById('inp-tipo-evento').value;
+            const agua = document.getElementById('inp-agua').value;
+            const notas = document.getElementById('inp-notas-evento').value;
+
+            if (tipo === 'volteo') {
+                pila.ultimo_volteo_dias = 0;
+                pila.alerta = null; // Volteo disipa alerta de calor
+            }
+
+            const nombresEvento = {
+                volteo: 'Volteo / Aireación',
+                riego: `Riego (${agua || 0} L)`,
+                aplicacion_inoculante: 'Aplicación de Inoculante',
+                cribado: 'Cribado / Cosecha'
+            };
+
+            const registro = {
+                uuid: crypto.randomUUID ? crypto.randomUUID() : 'uuid-' + Date.now(),
+                tabla: 'eventos_operativos',
+                lote: pila.codigo_lote,
+                fecha_hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                resumen: `${nombresEvento[tipo]}${notas ? ' - ' + notas : ''}`
+            };
+
+            pila.historial.unshift({
+                tipo: 'evento',
+                fecha: `Hoy, ${registro.fecha_hora}`,
+                detalle: registro.resumen,
+                icono: 'fa-tractor',
+                color: 'text-amber-600'
+            });
+
+            document.getElementById('form-evento').reset();
+            procesarGuardadoOfflineFirst(registro);
+            navigateTo('ficha');
+        }
+
+        // Arquitectura Offline-First (Cola de Sincronización)
+        function procesarGuardadoOfflineFirst(registro) {
+            if (state.online) {
+                showToast(`Guardado y sincronizado en la nube (${registro.lote})`, 'success');
+            } else {
+                state.syncQueue.push(registro);
+                localStorage.setItem('compost_sync_queue', JSON.stringify(state.syncQueue));
+                updateSyncIndicators();
+                showToast('Sin señal: Guardado localmente en dispositivo', 'offline');
+            }
+        }
+
+        function toggleNetworkStatus() {
+            state.online = !state.online;
+            const btn = document.getElementById('btn-network-toggle');
+            const icon = document.getElementById('network-icon');
+            const text = document.getElementById('network-text');
+
+            if (state.online) {
+                btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 bg-emerald-950 text-emerald-300 border border-emerald-700 transition';
+                icon.className = 'fa-solid fa-wifi';
+                text.textContent = 'En línea';
+                showToast('Conexión restablecida', 'success');
+            } else {
+                btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 bg-amber-950 text-amber-300 border border-amber-600 transition';
+                icon.className = 'fa-solid fa-plane';
+                text.textContent = 'Offline';
+                showToast('Modo sin conexión activo (Guardado local)', 'offline');
+            }
+        }
+
+        function updateSyncIndicators() {
+            const count = state.syncQueue.length;
+            document.getElementById('kpi-pendientes').textContent = `${count} reg.`;
+            document.getElementById('sync-badge-count').textContent = `${count} pendientes`;
+            
+            const dot = document.getElementById('nav-sync-dot');
+            if (count > 0) dot.classList.remove('hidden');
+            else dot.classList.add('hidden');
+        }
+
+        function renderSyncQueue() {
+            const container = document.getElementById('sync-queue-list');
+            container.innerHTML = '';
+
+            if (state.syncQueue.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-2">
+                        <i class="fa-solid fa-cloud-check text-3xl text-emerald-600"></i>
+                        <p class="text-sm font-extrabold text-slate-800">Todo está sincronizado</p>
+                        <p class="text-xs text-slate-500">No hay lecturas pendientes de subir al servidor PostgreSQL.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            state.syncQueue.forEach(item => {
+                container.innerHTML += `
+                    <div class="bg-white p-3.5 rounded-xl border-l-4 border-amber-500 shadow-sm space-y-1">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-extrabold text-slate-900">${item.lote} • ${item.tabla}</span>
+                            <span class="text-[10px] font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">${item.uuid.slice(0, 8)}...</span>
+                        </div>
+                        <p class="text-xs font-semibold text-slate-700">${item.resumen}</p>
+                        <span class="text-[11px] text-amber-700 font-bold block"><i class="fa-regular fa-clock mr-1"></i>Capturado a las ${item.fecha_hora}</span>
+                    </div>
+                `;
+            });
+        }
+
+        function sincronizarAhora() {
+            if (!state.online) {
+                showToast('Activa la conexión a internet para sincronizar', 'error');
+                return;
+            }
+            if (state.syncQueue.length === 0) {
+                showToast('No hay registros pendientes por subir', 'success');
+                return;
+            }
+
+            const total = state.syncQueue.length;
+            state.syncQueue = [];
+            localStorage.removeItem('compost_sync_queue');
+            updateSyncIndicators();
+            renderSyncQueue();
+            showToast(`${total} registros enviados a PostgreSQL con éxito`, 'success');
+        }
+
+        // Modales QR y Nuevo Lote
+        function openQrModal() { document.getElementById('modal-qr').classList.remove('hidden'); }
+        function closeQrModal() { document.getElementById('modal-qr').classList.add('hidden'); }
+        function simularEscaneoQr(codigo) {
+            closeQrModal();
+            const pila = state.pilas.find(p => p.codigo_lote === codigo);
+            if (pila) {
+                showToast(`Etiqueta ${codigo} reconocida`, 'success');
+                navigateTo('ficha', pila.id);
+            }
+        }
+
+        function openNewLoteModal() { document.getElementById('modal-new-lote').classList.remove('hidden'); }
+        function closeNewLoteModal() { document.getElementById('modal-new-lote').classList.add('hidden'); }
+        function crearNuevaPila(e) {
+            e.preventDefault();
+            const codigo = document.getElementById('new-lote-codigo').value;
+            const receta = document.getElementById('new-lote-receta').value;
+            const cn = document.getElementById('new-lote-cn').value;
+
+            const nueva = {
+                id: 'uuid-' + Date.now(),
+                codigo_lote: codigo,
+                receta: receta,
+                relacion_cn: cn,
+                estado: 'activo',
+                dias_activos: 1,
+                dias_termofila: 0,
+                ultimo_volteo_dias: 0,
+                temp_actual: 32.0,
+                humedad_actual: 55,
+                alerta: null,
+                historial: [
+                    { tipo: 'evento', fecha: 'Hoy', detalle: `Armado inicial de chorizo (C/N ${cn}:1)`, icono: 'fa-layer-group', color: 'text-emerald-600' }
+                ],
+                curva_temp: [32.0]
+            };
+
+            state.pilas.unshift(nueva);
+            closeNewLoteModal();
+            showToast(`Chorizo ${codigo} creado`, 'success');
+            navigateTo('ficha', nueva.id);
+        }
+
+        // Sistema de Notificaciones Toast
+        function showToast(mensaje, tipo = 'success') {
+            const container = document.getElementById('toast-container');
+            const box = document.getElementById('toast-box');
+            const icon = document.getElementById('toast-icon');
+            const msg = document.getElementById('toast-msg');
+
+            msg.textContent = mensaje;
+            if (tipo === 'offline') {
+                box.className = 'bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border-l-4 border-amber-500 flex items-center space-x-3';
+                icon.className = 'fa-solid fa-hard-drive text-amber-400 text-lg';
+            } else if (tipo === 'error') {
+                box.className = 'bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border-l-4 border-rose-500 flex items-center space-x-3';
+                icon.className = 'fa-solid fa-circle-xmark text-rose-400 text-lg';
+            } else {
+                box.className = 'bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border-l-4 border-emerald-500 flex items-center space-x-3';
+                icon.className = 'fa-solid fa-circle-check text-emerald-400 text-lg';
+            }
+
+            container.classList.remove('opacity-0', 'translate-y-[-10px]');
+            setTimeout(() => {
+                container.classList.add('opacity-0', 'translate-y-[-10px]');
+            }, 3200);
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
